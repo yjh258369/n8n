@@ -1,12 +1,16 @@
 // 配置页面脚本
 
+const DEFAULT_CONFIG = {
+  n8nWebhookUrl: 'https://n8n.medwork.biz/webhook/content-capture',
+  apiKey: ''
+};
+
 // 加载配置
 async function loadConfig() {
   const result = await chrome.storage.local.get('config');
-  if (result.config) {
-    document.getElementById('webhookUrl').value = result.config.n8nWebhookUrl || '';
-    document.getElementById('apiKey').value = result.config.apiKey || '';
-  }
+  const config = { ...DEFAULT_CONFIG, ...result.config };
+  document.getElementById('webhookUrl').value = config.n8nWebhookUrl || '';
+  document.getElementById('apiKey').value = config.apiKey || '';
 }
 
 // 保存配置

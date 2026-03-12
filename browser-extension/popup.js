@@ -1,6 +1,6 @@
 // 配置管理
 const DEFAULT_CONFIG = {
-  n8nWebhookUrl: 'http://your-server:5678/webhook/content-capture',
+  n8nWebhookUrl: 'https://n8n.medwork.biz/webhook/content-capture',
   apiKey: ''
 };
 
@@ -36,6 +36,36 @@ function showStatus(message, type = 'loading') {
 // 显示进度
 function showProgress(message) {
   document.getElementById('progress').textContent = message;
+}
+
+// 发送数据到 n8n
+async function sendToN8n(result) {
+  const config = await getConfig();
+  if (!config.n8nWebhookUrl) {
+    console.log('未配置 n8n webhook URL，跳过推送');
+    return { success: false, error: '未配置' };
+  }
+
+  try {
+    const response = await fetch(config.n8nWebhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(result)
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    console.log('n8n 推送成功:', data);
+    return { success: true, data };
+  } catch (error) {
+    console.error('n8n 推送失败:', error);
+    return { success: false, error: error.message };
+  }
 }
 
 // 开始采集
@@ -105,7 +135,15 @@ async function startCapture() {
     // 保存结果
     await saveResult(result);
 
-    showStatus(`✅ 采集完成！共 ${response.items.length} 条`, 'success');
+    // 推送到 n8n
+    showProgress('正在推送到 n8n...');
+    const n8nResult = await sendToN8n(result);
+
+    if (n8nResult.success) {
+      showStatus(`✅ 采集完成！共 ${response.items.length} 条，已推送到 n8n`, 'success');
+    } else {
+      showStatus(`✅ 采集完成！共 ${response.items.length} 条 (n8n推送: ${n8nResult.error || '未配置'})`, 'success');
+    }
     showProgress('');
 
   } catch (error) {

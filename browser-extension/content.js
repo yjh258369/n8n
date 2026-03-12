@@ -230,11 +230,11 @@
   async function captureXiaohongshu(keywords, limit) {
     const items = [];
 
+    // 优先使用 .note-item 选择器（可见的卡片）
     const selectors = [
-      'section a[href*="/explore/"]',
-      'a[href*="/explore/"]',
       '.note-item',
-      '[class*="NoteItem"]'
+      'section.note-item',
+      '[class*="note-item"]'
     ];
 
     let noteCards = [];
@@ -247,69 +247,94 @@
     for (let i = 0; i < Math.min(noteCards.length, limit); i++) {
       const card = noteCards[i];
       try {
-        // 提取标题
-        let title = '';
-        const titleEl = card.querySelector('.title, [class*="title"]');
-        if (titleEl) {
-          title = titleEl.textContent.trim();
-        }
-        // 备选：从卡片整体文本提取
-        if (!title) {
-          const allText = card.textContent || '';
-          // 取较长的文本作为标题
-          const lines = allText.split('\n').filter(l => l.trim().length > 5);
-          if (lines.length > 0) {
-            title = lines[0].trim();
-          }
-        }
-
-        // 提取链接
-        const link = card.tagName === 'A' ? card : card.querySelector('a[href*="/explore/"]');
-        const url = link ? link.href : window.location.href;
-
-        // 提取作者
-        let author = '';
-        const authorEl = card.querySelector('[class*="author"], [class*="name"], .nickname');
-        if (authorEl) {
-          author = authorEl.textContent.trim();
-        }
-        if (!author) {
-          const authorMatch = card.textContent.match(/@([^\s·\n]+)/);
-          if (authorMatch) author = authorMatch[1];
-        }
-
-        // 提取点赞数
-        let likeCount = 0;
+        // 卡片文本格式: "标题作者日期点赞数"
+        // 例如: "超管用的17种化痰饮...糖妈育儿笔记2024-12-191.6万"
         const allText = card.textContent || '';
-        // 匹配数字+万或纯数字（点赞通常在标题下方）
-        const likeMatch = allText.match(/(\d+(?:\.\d+)?[万w]?)\s*赞/);
+        console.log(`[文案采集] 小红书卡片${i}文本:`, allText.slice(0, 100));
+
+        // 提取点赞数（文本末尾的数字+万）
+        let likeCount = 0;
+        const likeMatch = allText.match(/(\d+(?:\.\d+)?[万w]?)$/);
         if (likeMatch) {
           likeCount = parseChineseNumber(likeMatch[1]) || 0;
         }
-        // 备选：找心形图标旁边的数字
-        if (likeCount === 0) {
-          const spans = card.querySelectorAll('span');
-          for (const span of spans) {
-            const num = parseChineseNumber(span.textContent);
-            if (num && num > 10 && num < 10000000) {
-              likeCount = num;
-              break;
+
+        // 提取日期（格式: YYYY-MM-DD 或 YYYY年MM月DD日）
+        let publishTime = new Date().toISOString();
+        const dateMatch = allText.match(/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/);
+        if (dateMatch) {
+          publishTime = new Date(dateMatch[1], dateMatch[2] - 1, dateMatch[3]).toISOString();
+        }
+
+        // 提取作者（日期前面的文字，通常是作者名）
+        // 文本格式: "标题作者日期点赞数" 例如 "宝宝咳嗽4步排痰！肉肉baby2025-07-254147"
+        let author = '';
+
+        // 先提取日期和点赞，然后找日期前面的作者
+        const dateMatch2 = allText.match(/(\d{4}-\d{2}-\d{2})/);
+        if (dateMatch2) {
+          const dateStr = dateMatch2[1];
+          const dateIndex = allText.indexOf(dateStr);
+          // 日期前面的文字 = 标题 + 作者
+          const beforeDate = allText.slice(0, dateIndex);
+          // 作者通常是末尾的中文+英文组合，例如 "肉肉baby"
+          // 找最后一个感叹号或句号之后的内容作为作者
+          const authorMatch = beforeDate.match(/[！!。\n]([^！!。\n]+)$/);
+          if (authorMatch) {
+            author = authorMatch[1].trim();
+          } else {
+            // 如果没有标点，取最后几个字符（假设作者名较短）
+            const lastPart = beforeDate.trim().slice(-20);
+            // 找中文+英文混合的作者名
+            const nameMatch = lastPart.match(/([\u4e00-\u9fa5]+[a-zA-Z]*|[a-zA-Z]+)$/);
+            if (nameMatch) {
+              author = nameMatch[1];
             }
           }
         }
 
-        if (title && title !== '相关搜索') {
+        // 提取标题（去掉末尾的作者+日期+点赞数）
+        let title = allText;
+        // 去掉末尾的点赞数
+        title = title.replace(/\d+(?:\.\d+)?[万w]?$/, '');
+        // 去掉日期
+        title = title.replace(/\d{4}-\d{2}-\d{2}/, '');
+        // 去掉作者
+        if (author && title.includes(author)) {
+          title = title.replace(author, '');
+        }
+        title = title.trim();
+
+        // 如果标题太短，尝试其他方式
+        if (!title || title.length < 3) {
+          const titleEl = card.querySelector('.title, [class*="title"], [class*="desc"]');
+          if (titleEl) {
+            title = titleEl.textContent.trim();
+          }
+        }
+
+        // 提取链接
+        let url = window.location.href;
+        const coverLink = card.querySelector('a.cover, a[href*="/search_result/"], a[href*="/explore/"]');
+        if (coverLink && coverLink.href) {
+          url = coverLink.href;
+        }
+
+        if (title && title !== '相关搜索' && title.length >= 3) {
           items.push({
             id: `xhs_${Date.now()}_${i}`,
             platform: 'xiaohongshu',
             title: title.slice(0, 200),
             author: author,
-            publishTime: new Date().toISOString(),
+            publishTime: publishTime,
             likeCount: likeCount,
             commentCount: 0,
             originalUrl: url,
             keyword: keywords[0]
           });
+          console.log(`[文案采集] 小红书成功采集 ${i + 1}: ${title.slice(0, 30)}... 作者:${author} 点赞:${likeCount}`);
+        } else {
+          console.log(`[文案采集] 小红书跳过无效卡片 ${i}: 标题="${title}"`);
         }
       } catch (e) {
         console.error('[文案采集] 解析笔记卡片失败:', e);
