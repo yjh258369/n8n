@@ -1,0 +1,199 @@
+{
+  "name": "文案标题采集工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "content-capture",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-node",
+      "name": "接收采集数据",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "content-capture"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 数据清洗和排序\nconst data = $input.first().json.body;\n\n// 确保数据是数组\nlet items = Array.isArray(data.items) ? data.items : [data.items];\n\n// 按平台分组\nconst douyinItems = items.filter(item => item.platform === 'douyin');\nconst xiaohongshuItems = items.filter(item => item.platform === 'xiaohongshu');\n\n// 排序函数：最新发布时间 + 评论数从高到低\nconst sortByTimeAndComments = (a, b) => {\n  const timeA = new Date(a.publishTime || 0).getTime();\n  const timeB = new Date(b.publishTime || 0).getTime();\n  const timeDiff = timeB - timeA;\n  if (timeDiff !== 0) return timeDiff;\n  return (b.commentCount || 0) - (a.commentCount || 0);\n};\n\n// 排序并取前10条\nconst sortedDouyin = douyinItems.sort(sortByTimeAndComments).slice(0, 10);\nconst sortedXiaohongshu = xiaohongshuItems.sort(sortByTimeAndComments).slice(0, 10);\n\n// 合并结果\nconst result = [...sortedDouyin, ...sortedXiaohongshu];\n\nreturn result.map(item => ({ json: item }));"
+      },
+      "id": "sort-node",
+      "name": "数据清洗排序",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "\"claude-3-5-haiku-20241022\""
+            },
+            {
+              "name": "max_tokens",
+              "value": "1024"
+            },
+            {
+              "name": "messages",
+              "value": "[\n  {\n    \"role\": \"user\",\n    \"content\": \"请为以下内容生成摘要(50字以内)和3-5个关键词标签，返回JSON格式: {\\\"summary\\\": \\\"摘要内容\\\", \\\"tags\\\": [\\\"标签1\\\", \\\"标签2\\\"]}\\n\\n标题: {{ $json.title }}\\n平台: {{ $json.platform }}\"\n  }\n]"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ai-node",
+      "name": "AI生成摘要",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 300],
+      "credentials": {
+        "anthropicApi": {
+          "id": "请配置Claude API凭证",
+          "name": "Claude API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 合并原始数据和AI处理结果\nconst originalData = $input.item.json;\nconst aiResponse = $('AI生成摘要').item.json;\n\n// 解析AI返回的JSON\nlet aiResult = { summary: '', tags: [] };\ntry {\n  const content = aiResponse.content?.[0]?.text || '';\n  const jsonMatch = content.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) {\n    aiResult = JSON.parse(jsonMatch[0]);\n  }\n} catch (e) {\n  console.log('AI解析失败，使用默认值');\n}\n\n// 构建最终数据\nconst result = {\n  id: originalData.id || Date.now().toString(),\n  platform: originalData.platform,\n  title: originalData.title,\n  publishTime: originalData.publishTime,\n  likeCount: originalData.likeCount || 0,\n  commentCount: originalData.commentCount || 0,\n  originalUrl: originalData.originalUrl,\n  summary: aiResult.summary,\n  tags: aiResult.tags,\n  capturedAt: new Date().toISOString()\n};\n\nreturn { json: result };"
+      },
+      "id": "merge-node",
+      "name": "合并数据",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex",
+        "options": {}
+      },
+      "id": "aggregate-node",
+      "name": "聚合所有结果",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 生成最终JSON报告\nconst items = $input.all();\nconst allData = items.map(item => item.json);\n\n// 按平台分组统计\nconst douyinCount = allData.filter(d => d.platform === 'douyin').length;\nconst xiaohongshuCount = allData.filter(d => d.platform === 'xiaohongshu').length;\n\nconst report = {\n  reportId: `report_${Date.now()}`,\n  generatedAt: new Date().toISOString(),\n  keyword: items[0]?.json?.keyword || '未知',\n  statistics: {\n    total: allData.length,\n    douyin: douyinCount,\n    xiaohongshu: xiaohongshuCount\n  },\n  items: allData\n};\n\nreturn [{ json: report }];"
+      },
+      "id": "format-node",
+      "name": "生成报告",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "response-node",
+      "name": "返回结果",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1450, 300]
+    }
+  ],
+  "connections": {
+    "接收采集数据": {
+      "main": [
+        [
+          {
+            "node": "数据清洗排序",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "数据清洗排序": {
+      "main": [
+        [
+          {
+            "node": "AI生成摘要",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI生成摘要": {
+      "main": [
+        [
+          {
+            "node": "合并数据",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "合并数据": {
+      "main": [
+        [
+          {
+            "node": "聚合所有结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "聚合所有结果": {
+      "main": [
+        [
+          {
+            "node": "生成报告",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "生成报告": {
+      "main": [
+        [
+          {
+            "node": "返回结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2026-03-12T00:00:00.000Z",
+  "versionId": "1"
+}

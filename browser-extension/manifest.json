@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "文案采集助手",
+  "version": "1.0.0",
+  "description": "采集抖音、小红书文案标题，通过n8n工作流处理",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://www.douyin.com/*",
+    "https://www.xiaohongshu.com/*",
+    "https://search.douyin.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.douyin.com/*",
+        "https://search.douyin.com/*",
+        "https://www.xiaohongshu.com/*"
+      ],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

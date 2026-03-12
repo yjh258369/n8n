@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文案采集助手</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 360px;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f5f5f5;
+    }
+
+    .container {
+      background: white;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    h1 {
+      font-size: 18px;
+      color: #333;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: #666;
+      margin-bottom: 6px;
+    }
+
+    input, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 14px;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: #fe2c55;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: #999;
+      margin-top: 4px;
+    }
+
+    .platform-check {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .checkbox-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .checkbox-group input {
+      width: auto;
+    }
+
+    .checkbox-group label {
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-top: 8px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #fe2c55, #ff6b6b);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(254, 44, 85, 0.3);
+    }
+
+    .btn-primary:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .btn-secondary {
+      background: #f0f0f0;
+      color: #333;
+    }
+
+    .btn-secondary:hover {
+      background: #e0e0e0;
+    }
+
+    .status {
+      margin-top: 12px;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+    }
+
+    .status.show {
+      display: block;
+    }
+
+    .status.success {
+      background: #e8f5e9;
+      color: #2e7d32;
+    }
+
+    .status.error {
+      background: #ffebee;
+      color: #c62828;
+    }
+
+    .status.loading {
+      background: #fff3e0;
+      color: #e65100;
+    }
+
+    .config-link {
+      text-align: center;
+      margin-top: 12px;
+    }
+
+    .config-link a {
+      color: #666;
+      font-size: 12px;
+      text-decoration: none;
+    }
+
+    .config-link a:hover {
+      color: #fe2c55;
+    }
+
+    .progress {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📝 文案采集助手</h1>
+
+    <div class="form-group">
+      <label>搜索关键词（多个用逗号分隔）</label>
+      <textarea id="keywords" placeholder="例如：美食探店, 旅游攻略"></textarea>
+      <div class="hint">支持中英文关键词</div>
+    </div>
+
+    <div class="form-group">
+      <label>采集平台</label>
+      <div class="platform-check">
+        <div class="checkbox-group">
+          <input type="checkbox" id="douyin" checked>
+          <label for="douyin">抖音</label>
+        </div>
+        <div class="checkbox-group">
+          <input type="checkbox" id="xiaohongshu" checked>
+          <label for="xiaohongshu">小红书</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>每平台采集数量</label>
+      <input type="number" id="limit" value="10" min="1" max="50">
+    </div>
+
+    <button class="btn btn-primary" id="startCapture">🚀 开始采集</button>
+    <button class="btn btn-primary" id="searchAndCapture" style="background: linear-gradient(135deg, #667eea, #764ba2);">🔍 搜索采集（按点赞排序）</button>
+
+    <div class="status" id="status"></div>
+    <div class="progress" id="progress"></div>
+
+    <div style="display: flex; gap: 8px; margin-top: 8px;">
+      <button class="btn btn-secondary" id="copyResult" style="flex:1;">📋 复制结果</button>
+      <button class="btn btn-secondary" id="downloadResult" style="flex:1;">💾 下载JSON</button>
+    </div>
+
+    <div class="config-link">
+      <a href="#" id="openConfig">⚙️ 配置n8n服务器地址</a>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
